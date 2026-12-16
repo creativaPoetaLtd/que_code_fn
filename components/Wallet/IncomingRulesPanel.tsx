@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownLeft, Plus, Pencil, Trash2, X, Check, Pause, Play, ArrowRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Check, Pause, Play, ArrowRight } from 'lucide-react';
 import { useAccent } from '@/hooks/use-accent';
 import type { WalletIncomingRule, IncomingSender } from '@/types/dashboard';
 import {
@@ -53,7 +53,7 @@ const senderName = (r: WalletIncomingRule): string => {
 
 /**
  * "Incoming money rules": the owner can pre-decide that money received from a
- * given person/organization is automatically filed into a category (e.g. Rent),
+ * given person/organization is set aside for a category automatically, for example Rent.
  * optionally up to a lifetime cap. Money already received keeps flowing into the
  * category envelope on each transfer; this panel only manages the rules.
  */
@@ -203,8 +203,8 @@ export const IncomingRulesPanel: React.FC<IncomingRulesPanelProps> = ({
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <ArrowDownLeft className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Incoming money rules</h2>
+
+        <h2 className="text-[15px] font-semibold text-gray-900 dark:text-white">Automatic rules</h2>
         {rules.length > 0 && (
           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${accent.lightIconBg} ${accent.lightIconColor}`}>
             {rules.length}
@@ -219,14 +219,17 @@ export const IncomingRulesPanel: React.FC<IncomingRulesPanelProps> = ({
           </button>
         )}
       </div>
+      <p className="-mt-1.5 mb-3 text-[13px] leading-relaxed text-gray-500 dark:text-gray-400">
+        When someone sends you money, set it aside for a category automatically.
+      </p>
 
       {loading ? (
         <div className="h-16 rounded-2xl bg-gray-100 dark:bg-white/[0.04] animate-pulse" />
       ) : rules.length === 0 ? (
         <div className={`text-sm text-gray-500 dark:text-gray-400 rounded-2xl p-4 border border-dashed border-gray-200 dark:border-white/[0.06] ${accent.darkBgCard}`}>
           <p>
-            No rules yet. Set one so money from a specific person or organization is
-            automatically filed into a category (e.g. Rent).
+            No rules yet. Add one so money from a particular person or organization is
+            set aside for a category automatically, for example Rent.
           </p>
           {canAdd ? (
             <button
@@ -250,11 +253,11 @@ export const IncomingRulesPanel: React.FC<IncomingRulesPanelProps> = ({
             return (
               <div key={r.id} className={`${cardBase} rounded-2xl p-4 ${!r.isActive ? 'opacity-60' : ''}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0 text-sm">
-                    <span className="font-medium text-gray-900 dark:text-white truncate">{senderName(r)}</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                    <span className={`font-semibold ${accent.lightIconColor} truncate`}>{r.category?.name || 'Category'}</span>
-                  </div>
+                  <p className="min-w-0 text-sm text-gray-800 dark:text-gray-200">
+                    When <span className="font-semibold text-gray-900 dark:text-white">{senderName(r)}</span> sends money
+                    <ArrowRight className="mx-1 inline w-3.5 h-3.5 text-gray-400" aria-label="then" />
+                    set aside for <span className={`font-semibold ${accent.lightIconColor}`}>{r.category?.name || 'a category'}</span>
+                  </p>
                   {!r.isActive && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-white/[0.06] text-gray-500 dark:text-gray-400 shrink-0">
                       Paused
@@ -266,9 +269,9 @@ export const IncomingRulesPanel: React.FC<IncomingRulesPanelProps> = ({
                   <span>
                     {capNumber != null
                       ? `Up to ${capNumber.toLocaleString()} ${currency} per payment`
-                      : 'Whole payment is filed'}
+                      : 'The whole payment is set aside'}
                   </span>
-                  {filed > 0 && <span>{filed.toLocaleString()} {currency} filed so far</span>}
+                  {filed > 0 && <span>{filed.toLocaleString()} {currency} set aside so far</span>}
                 </div>
 
                 {/* Row actions */}
@@ -292,18 +295,19 @@ export const IncomingRulesPanel: React.FC<IncomingRulesPanelProps> = ({
                     </div>
                   ) : (
                     <>
-                      <button title="Edit rule" onClick={() => openEdit(r)} className="hover:text-gray-600 dark:hover:text-gray-200">
+                      <button title="Edit rule" aria-label="Edit rule" onClick={() => openEdit(r)} className="hover:text-gray-600 dark:hover:text-gray-200">
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button
                         title={r.isActive ? 'Pause rule' : 'Resume rule'}
+                        aria-label={r.isActive ? 'Pause rule' : 'Resume rule'}
                         onClick={() => toggleActive(r)}
                         disabled={busyId === r.id}
                         className="hover:text-gray-600 dark:hover:text-gray-200 disabled:opacity-50"
                       >
                         {r.isActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                       </button>
-                      <button title="Remove rule" onClick={() => setConfirmDelete(r.id)} className="hover:text-red-600">
+                      <button title="Remove rule" aria-label="Remove rule" onClick={() => setConfirmDelete(r.id)} className="hover:text-red-600">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </>

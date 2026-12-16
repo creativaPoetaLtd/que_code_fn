@@ -321,6 +321,22 @@ export const getCurrentUserId = (): string | null => {
     return userId === 'undefined' ? null : userId;
 };
 
+/**
+ * Who is looking at the screen, for display decisions only (e.g. "is this my request?").
+ * Unlike getCurrentUserId it still answers while the access token is expired and being
+ * refreshed, so buttons don't vanish when a session ages. Never use it for authorization:
+ * the server checks the real token on every request.
+ */
+export const getViewerUserId = (): string | null => {
+    const fromValidToken = getCurrentUserId();
+    if (fromValidToken) return fromValidToken;
+    const stored = getStoredAccessToken();
+    if (!stored) return null;
+    const payload = parseTokenPayload(stored);
+    const id = payload?.userId || payload?.id || payload?.sub;
+    return id && id !== 'undefined' ? String(id) : null;
+};
+
 export const getCurrentUserInfo = (): {
     userId: string | null;
     organizationId: string | null;

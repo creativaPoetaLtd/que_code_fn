@@ -32,6 +32,7 @@ import SplitBillComposer from "@/components/bills/SplitBillComposer";
 import { Loader2, AlertCircle, ScanLine, CalendarClock, Split } from "lucide-react";
 import { isTokenExpired, getUserIdFromToken } from "@/utils/jwtUtils";
 import { useAccent } from "@/hooks/use-accent";
+import { isOverdue } from "@/components/requests/requestHelpers";
 
 interface Recipient {
     id: string;
@@ -154,14 +155,15 @@ const AmountPageInner = () => {
 
                         // An old link or the back button can land here after the request was
                         // settled; the server refuses it too, but say so before any input.
-                        if (request.status !== "pending") {
+                        const status = isOverdue(request) ? "expired" : request.status;
+                        if (status !== "pending") {
                             const how: Record<string, string> = {
                                 paid: "already been paid",
                                 declined: "been declined",
                                 cancelled: "been cancelled",
                                 expired: "expired",
                             };
-                            setError(`This request has ${how[request.status] || request.status}.`);
+                            setError(`This request has ${how[status] || status}.`);
                             return;
                         }
 

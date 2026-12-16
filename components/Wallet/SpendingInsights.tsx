@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
-import { PieChart } from 'lucide-react';
+import Link from 'next/link';
 import { getAnalyticsCategoryBreakdown } from '@/helpers/api';
 import { useAccent } from '@/hooks/use-accent';
 
@@ -59,12 +59,13 @@ export const SpendingInsights: React.FC<SpendingInsightsProps> = ({ entityId, cu
   const monthLabel = new Date().toLocaleDateString(undefined, { month: 'long' });
 
   return (
-    <section>
-      <div className="flex items-center gap-2 mb-3">
-        <PieChart className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Spending · {monthLabel}</h2>
+    <section className={`rounded-2xl bg-white ${accent.darkBgCard} border border-gray-100 dark:border-white/[0.06] px-4 py-3.5`}>
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+
+        <h2 className="text-[15px] font-semibold text-gray-900 dark:text-white">Spending in {monthLabel}</h2>
+        <Link href="/analytics" className={`text-[13px] font-medium ${accent.lightIconColor} hover:underline`}>See Finances</Link>
       </div>
-      <div className={`rounded-2xl p-4 bg-white ${accent.darkBgCard} border border-gray-100 dark:border-white/[0.06] space-y-3`}>
+      <div className="space-y-3">
         {rows.map((r, i) => (
           <div key={r.categoryId || i}>
             <div className="flex items-center justify-between text-sm">

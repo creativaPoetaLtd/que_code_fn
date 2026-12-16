@@ -614,14 +614,37 @@ export const getPaymentRequestById = (id: string) =>
 export const getPaymentRequestQR = (id: string) =>
   apiGet(`/transactions/request/${id}/qr`);
 
-export const declinePaymentRequest = (id: string, chatId?: string) =>
-  axios.patch(`${baseUrl}/transactions/request/${id}/decline`, { chatId }, { headers: getAuthHeaders() });
+/** "Not now" on an ask; an optional short reply goes to the asker and into your chat. */
+export const declinePaymentRequest = (id: string, chatId?: string, message?: string) =>
+  axios.patch(`${baseUrl}/transactions/request/${id}/decline`, { chatId, message }, { headers: getAuthHeaders() });
+
+/** Say thank you after the money arrived; posted in your chat, once per ask. */
+export const thankPaymentRequest = (id: string, message?: string) =>
+  axios.post(`${baseUrl}/transactions/request/${id}/thank`, { message }, { headers: getAuthHeaders() });
 
 export const acceptPaymentRequest = (id: string, pin: string, chatId?: string, customAmount?: number) =>
   axios.patch(`${baseUrl}/transactions/request/${id}/accept`, { pin, chatId, customAmount }, { headers: getAuthHeaders() });
 
 export const getPaymentRequests = (type: 'sent' | 'received' = 'received') =>
   apiGet(`/transactions/requests?type=${type}`);
+
+export interface ProfileSummary {
+  accountType: 'user' | 'organization';
+  month: { currency: string; moneyIn: number; moneyOut: number };
+  memberSince?: string | null;
+  isVerified?: boolean;
+  hasPinSet?: boolean;
+  waiting?: { requestsToPay: number; billSharesDue: number };
+  circles?: { contacts: number; groups: number; sharedWallets: number };
+  tickets?: number;
+  actions?: { published: number; salesThisMonth: number; salesTotalThisMonth: number };
+}
+
+/** Counts and this month's totals for the signed-in account's /profile page. */
+export const getMyProfileSummary = async (options?: { signal?: AbortSignal }): Promise<ProfileSummary> => {
+  const res = await axios.get(`${baseUrl}/profiles/me/summary`, { headers: getAuthHeaders(), signal: options?.signal });
+  return res.data?.data;
+};
 
 export type PaymentRequestTab = 'to_pay' | 'requested' | 'history';
 
@@ -640,13 +663,24 @@ export const getPaymentRequestsTab = async (
   return res.data;
 };
 
+/** Asks several people at once, all or nothing; each recipient carries their own amount. */
+export const createPaymentRequestBatch = async (body: {
+  recipients: { recipientId: string; amount: number }[];
+  note?: string;
+  allowEditAmount?: boolean;
+  currency?: string;
+}) => {
+  const res = await axios.post(`${baseUrl}/transactions/request/batch`, body, { headers: getAuthHeaders() });
+  return res.data;
+};
+
 /** The requester withdraws a request they sent. */
 export const cancelPaymentRequest = (id: string, chatId?: string) =>
   axios.patch(`${baseUrl}/transactions/request/${id}/cancel`, { chatId }, { headers: getAuthHeaders() });
 
 /** Nudges the payer; the server allows one reminder a day. */
-export const remindPaymentRequest = (id: string) =>
-  axios.post(`${baseUrl}/transactions/request/${id}/remind`, {}, { headers: getAuthHeaders() });
+export const remindPaymentRequest = (id: string, message?: string) =>
+  axios.post(`${baseUrl}/transactions/request/${id}/remind`, { message }, { headers: getAuthHeaders() });
 
 export const getRecentSends = async (limit: number = 15) => {
   const params = new URLSearchParams({ limit: limit.toString() });

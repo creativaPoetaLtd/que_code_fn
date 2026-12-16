@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Users, ChevronRight, PiggyBank } from 'lucide-react';
+import { ChevronRight, PiggyBank } from 'lucide-react';
 import { getMyGroupContributions } from '@/helpers/api';
 import { useAccent } from '@/hooks/use-accent';
 
@@ -67,29 +67,29 @@ export const Contributions: React.FC<ContributionsProps> = ({ currency }) => {
   const cardBase = `bg-white ${accent.darkBgCard} border border-gray-100 dark:border-white/[0.06]`;
 
   return (
-    <section>
-      <div className="flex items-center gap-2 mb-3">
-        <Users className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">My contributions</h2>
+    <section className={`${cardBase} overflow-hidden rounded-2xl`}>
+      <div className="flex items-center gap-2 px-4 pt-3.5 pb-2">
+
+        <h2 className="text-[15px] font-semibold text-gray-900 dark:text-white">My contributions</h2>
         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${accent.lightIconBg} ${accent.lightIconColor}`}>
           {rows.length}
         </span>
       </div>
-      <div className="space-y-2">
+      <div className="divide-y divide-gray-100 dark:divide-white/[0.06] border-t border-gray-100 dark:border-white/[0.06]">
         {rows.map((c) => {
           const clickable = !!c.groupId;
           return (
             <div
               key={c.id}
               onClick={clickable ? () => router.push(`/groups/${c.groupId}`) : undefined}
-              className={`${cardBase} rounded-2xl p-3 flex items-center gap-3 ${clickable ? 'cursor-pointer hover:shadow-md transition-all' : ''}`}
+              className={`px-4 py-2.5 flex items-center gap-3 ${clickable ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-white/[0.03]" : ""}`}
             >
               <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${accent.lightIconBg} ${accent.lightIconColor}`}>
                 <PiggyBank className="w-4 h-4" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{c.title}</p>
-                {c.subtitle && <p className="text-[11px] text-gray-400 truncate capitalize">{c.subtitle}</p>}
+                {c.subtitle && <p className="text-xs text-gray-500 dark:text-gray-400 truncate capitalize">{c.subtitle}</p>}
               </div>
               {c.amount != null && (
                 <span className="text-sm font-semibold text-gray-900 dark:text-white shrink-0">
