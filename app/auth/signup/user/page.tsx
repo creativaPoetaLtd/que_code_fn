@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useForm, Controller } from 'react-hook-form';
 import { notification, Upload, UploadFile } from 'antd';
-import { GoogleOutlined, InboxOutlined } from '@ant-design/icons';
+import { InboxOutlined } from '@ant-design/icons';
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 import { useRouter } from 'next/navigation';
 import ImageSection from '../../ImageSection';
 import Button from '@/components/ui/Button-ant';
@@ -398,12 +399,7 @@ const UserRegister: React.FC = () => {
                                 <span className="text-sm text-gray-400">Or</span>
                                 <hr className="w-1/3 border-gray-300" />
                             </div>
-                            <Button
-                                icon={<GoogleOutlined />}
-                                className="w-full flex justify-center items-center border-gray-300 text-gray-700 hover:bg-gray-100"
-                            >
-                                Sign in with Google
-                            </Button>
+                            <GoogleSignInButton />
                         </>
                     )}
 
