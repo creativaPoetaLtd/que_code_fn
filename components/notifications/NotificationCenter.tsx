@@ -450,8 +450,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
             onClose()
         } 
         // Handle navigation for group notifications - GROUP_INVITATION is excluded here
-        // since it has its own inline Accept/Decline buttons below and /groups/{groupId}
-        // has no page (would 404); this only covers other GROUP_* types.
+        // since it has its own inline Accept/Decline buttons below; this only covers other GROUP_* types.
         else if (notification.data?.groupId && (
             notification.type.startsWith('GROUP_') ||
             notification.type.startsWith('group_')
