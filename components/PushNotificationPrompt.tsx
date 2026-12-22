@@ -8,6 +8,16 @@ import { useAuthToken } from '@/hooks/use-auth-token';
 import { isIOSDevice } from '@/services/webPushService';
 
 const IOS_INSTALL_DISMISSED_KEY = 'qc_ios_install_prompt_dismissed';
+// "Later" hides the push prompt for a week instead of until the next page load.
+const PUSH_PROMPT_SNOOZED_UNTIL_KEY = 'qc_push_prompt_snoozed_until';
+const PUSH_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+const isPushPromptSnoozed = () => {
+  try {
+    return Number(window.localStorage.getItem(PUSH_PROMPT_SNOOZED_UNTIL_KEY)) > Date.now();
+  } catch {
+    return false;
+  }
+};
 
 /**
  * iPhone/iPad Safari has no `beforeinstallprompt` API and never delivers web push
@@ -51,10 +61,10 @@ function IOSInstallForPushPrompt() {
           </p>
           <ol className="text-xs text-gray-600 dark:text-gray-400 mb-3 space-y-1 list-decimal list-inside">
             <li className="flex items-center gap-1 flex-wrap">
-              Tap <Share size={14} className="inline text-brand-green dark:text-brand-gold" /> Share in Safari's toolbar
+              Tap <Share size={14} className="inline text-brand-green dark:text-brand-gold" /> Share in Safari&apos;s toolbar
             </li>
             <li className="flex items-center gap-1 flex-wrap">
-              Tap <SquarePlus size={14} className="inline text-brand-green dark:text-brand-gold" /> "Add to Home Screen"
+              Tap <SquarePlus size={14} className="inline text-brand-green dark:text-brand-gold" /> &ldquo;Add to Home Screen&rdquo;
             </li>
             <li>Open QiewCode from the Home Screen icon, then enable notifications there</li>
           </ol>
@@ -90,6 +100,7 @@ export default function PushNotificationPrompt() {
   useEffect(() => {
     if (
       dismissed ||
+      isPushPromptSnoozed() ||
       !token ||
       !isConfigured ||
       !isSupported ||
@@ -131,6 +142,11 @@ export default function PushNotificationPrompt() {
   };
 
   const handleDismiss = () => {
+    try {
+      window.localStorage.setItem(PUSH_PROMPT_SNOOZED_UNTIL_KEY, String(Date.now() + PUSH_PROMPT_SNOOZE_MS));
+    } catch {
+      // Private mode: it still hides for this page
+    }
     setDismissed(true);
     setShowPrompt(false);
   };

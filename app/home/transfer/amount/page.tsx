@@ -369,6 +369,9 @@ const AmountPageInner = () => {
 
             if (result.success) {
                 sessionStorage.setItem("transferResult", JSON.stringify(result));
+                // The success page names who was paid (a payment request never
+                // goes through the recipient picker that stores selectedRecipient).
+                if (recipient) sessionStorage.setItem("transferRecipient", JSON.stringify(recipient));
                 router.push("/home/transfer/success");
             } else {
                 setError(result.message || "Transfer failed");

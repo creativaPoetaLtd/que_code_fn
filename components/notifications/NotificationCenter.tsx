@@ -882,7 +882,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
                                             </p>
                                             <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
                                                 <Badge variant={getNotificationVariant(notification.type)} className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap hidden sm:inline-flex">
-                                                    {notification.type.replace('_', ' ')}
+                                                    {notification.type.charAt(0) + notification.type.slice(1).replace(/_/g, ' ').toLowerCase()}
                                                 </Badge>
                                                 {!notification.isRead && (
                                                     <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-blue-500 rounded-full"></div>

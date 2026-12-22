@@ -24,7 +24,8 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({ userId }) => {
         const fetchUser = async () => {
             try {
                 const authToken = getToken();
-                const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+                if (!authToken) return; // runs again once the token has loaded
+                const headers = { Authorization: `Bearer ${authToken}` };
                 const res = await axios.get(`${baseUrl}/users/${userId}`, { headers });
                 const data = res.data;
                 setUserName(data.firstName || data.name || "User");
