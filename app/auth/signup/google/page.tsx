@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button-ant';
 import Input from '@/components/ui/Input-ant';
 import InputPassword from '@/components/ui/InputPassword';
 import { useCompleteGoogleSignupMutation } from '@/states/authentication';
+import { checkPhone, cleanPhone } from '@/utils/phone';
 import { clearGoogleSignup, finishGoogleSignup, GoogleSignup, readGoogleSignup } from '@/utils/googleAuth';
 
 type FormValues = {
@@ -58,7 +59,7 @@ const FinishGoogleSignupPage: React.FC = () => {
     const onSubmit = async ({ confirmPassword: _confirm, ...details }: FormValues) => {
         if (!signup) return;
         try {
-            finishGoogleSignup(await completeSignup({ ...details, signupToken: signup.signupToken }).unwrap());
+            finishGoogleSignup(await completeSignup({ ...details, phone: cleanPhone(details.phone), signupToken: signup.signupToken }).unwrap());
             // Same next step as an email signup.
             router.replace('/onboarding/plan');
         } catch (error: any) {
@@ -128,13 +129,13 @@ const FinishGoogleSignupPage: React.FC = () => {
                     <Controller
                         name="phone"
                         control={control}
-                        rules={{ validate: (v) => v.replace(/\D/g, '').length >= 10 || 'Enter a valid phone number' }}
+                        rules={{ validate: checkPhone }}
                         render={({ field, fieldState }) => (
                             <Field id="google-phone" label="Phone number" error={fieldState.error?.message}>
                                 <PhoneInput
                                     country="rw"
                                     value={field.value}
-                                    onChange={field.onChange}
+                                    onChange={(value) => field.onChange(cleanPhone(value))}
                                     inputProps={{ id: 'google-phone', autoComplete: 'tel', ref: field.ref }}
                                     inputStyle={{
                                         width: '100%',

@@ -13,6 +13,7 @@ import { Select } from 'antd';
 import { useRegisterUserMutation } from '@/states/authentication';
 import { ClipLoader } from 'react-spinners';
 import PhoneInput from 'react-phone-input-2';
+import { checkPhone, cleanPhone } from '@/utils/phone';
 import 'react-phone-input-2/lib/style.css'
 
 type FormValues = {
@@ -198,16 +199,17 @@ const UserRegister: React.FC = () => {
             <Controller
                 name="phone"
                 control={control}
-                rules={{ required: 'Phone number is required' }}
+                rules={{ validate: checkPhone }}
                 render={({ field, fieldState }) => (
                     <div className="w-full">
                         <label htmlFor="user-phone" className="block text-sm font-medium text-gray-700">
                             Phone Number
                         </label>
                         <PhoneInput
-                            country="us"
+                            country="rw"
                             value={field.value}
-                            onChange={field.onChange}
+                            onChange={(value) => field.onChange(cleanPhone(value))}
+                            inputProps={{ id: 'user-phone', autoComplete: 'tel', ref: field.ref }}
                             inputStyle={{
                                 width: '100%',
                                 borderColor: fieldState.error ? 'red' : '#d9d9d9',
