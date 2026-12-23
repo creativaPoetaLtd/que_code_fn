@@ -1,6 +1,5 @@
 "use client";
 import { Input, Button, message, Modal } from 'antd';
-import { GoogleOutlined } from '@ant-design/icons';
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
@@ -70,19 +69,6 @@ const ForgotPasswordPage: React.FC = () => {
             Submit
           </Button>
         </form>
-
-        <div className="flex items-center justify-between my-6">
-          <hr className="w-1/3 border-gray-300" />
-          <span className="text-sm text-gray-400">Or</span>
-          <hr className="w-1/3 border-gray-300" />
-        </div>
-
-        <Button
-          icon={<GoogleOutlined />}
-          className="w-full flex justify-center items-center border-gray-300 text-gray-700 hover:bg-gray-100"
-        >
-          Sign in with Google
-        </Button>
 
         <p className="mt-6 text-sm text-center">
           {`Don't you have an account?`} <a href="/auth/signup" className="text-green-500 hover:underline">Sign up</a>

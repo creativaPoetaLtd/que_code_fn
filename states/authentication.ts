@@ -20,6 +20,13 @@ export const authenticationSlice = apiSlice.injectEndpoints({
                 }
             })
         }),
+        completeGoogleSignup: builder.mutation({
+            query: (details) => ({
+                url: '/auth/google/complete',
+                method: 'POST',
+                body: details,
+            }),
+        }),
         registerOrganization: builder.mutation({
             query: (data) => ({
                 url: '/organizations',
@@ -66,6 +73,7 @@ export const authenticationSlice = apiSlice.injectEndpoints({
 export const {
     useLoginMutation,
     useRegisterUserMutation,
+    useCompleteGoogleSignupMutation,
     useRegisterOrganizationMutation,
     useVerifyOtpMutation,
     useResendOtpMutation,
