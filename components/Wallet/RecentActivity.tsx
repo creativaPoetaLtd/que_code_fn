@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDownLeft, ArrowUpRight, Receipt, ChevronRight, History, HandCoins, Users } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Receipt, ChevronRight, HandCoins, Users } from 'lucide-react';
 import { getWalletHistory, downloadTransactionReceipt } from '@/helpers/api';
 import { toast } from '@/hooks/use-toast';
 import { useAccent } from '@/hooks/use-accent';
@@ -34,7 +34,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ walletId, entity
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getWalletHistory(walletId, { limit: 6 });
+      const res = await getWalletHistory(walletId, { limit: 5 });
       if (res?.success) setTx(res.data?.transactions || []);
     } catch {
       /* non-fatal: activity is supplementary */
@@ -61,32 +61,32 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ walletId, entity
   const cardBase = `bg-white ${accent.darkBgCard} border border-gray-100 dark:border-white/[0.06]`;
 
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
+    <section className={`${cardBase} overflow-hidden rounded-2xl`}>
+      <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Recent activity</h2>
+
+          <h2 className="text-[15px] font-semibold text-gray-900 dark:text-white">Recent activity</h2>
         </div>
         <button
           onClick={() => router.push(`/transactions`)}
-          className={`inline-flex items-center gap-1 text-xs font-medium ${accent.lightIconColor} hover:underline`}
+          className={`inline-flex min-h-[32px] items-center gap-1 text-[13px] font-medium ${accent.lightIconColor} hover:underline`}
         >
           View all <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {loading ? (
-        <div className="space-y-2">
+        <div className="divide-y divide-gray-100 dark:divide-white/[0.06] border-t border-gray-100 dark:border-white/[0.06]">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-14 rounded-2xl bg-gray-200 dark:bg-white/[0.04] animate-pulse" />
+            <div key={i} className="mx-4 my-2 h-11 rounded-lg bg-gray-200 dark:bg-white/[0.04] animate-pulse" />
           ))}
         </div>
       ) : tx.length === 0 ? (
-        <p className={`text-sm text-gray-500 dark:text-gray-400 rounded-2xl p-5 border border-dashed border-gray-200 dark:border-white/[0.06] ${accent.darkBgCard}`}>
+        <p className="px-4 pb-5 pt-2 text-sm text-gray-500 dark:text-gray-400">
           No transactions yet.
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="divide-y divide-gray-100 dark:divide-white/[0.06] border-t border-gray-100 dark:border-white/[0.06]">
           {tx.map((t) => {
             const split = splitBillRowInfo(t);
             if (split) {
@@ -95,7 +95,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ walletId, entity
                 <button
                   key={t.id}
                   onClick={() => setOpenSplit(t)}
-                  className={`${cardBase} w-full text-left rounded-2xl p-3 flex items-center gap-3`}
+                  className="w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-white/[0.03]"
                 >
                   <span
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
@@ -108,7 +108,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ walletId, entity
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{split.title}</p>
-                    <p className="text-[11px] text-gray-400 truncate">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                       {split.subtitle} · {new Date(t.createdAt).toLocaleDateString()}
                     </p>
                   </div>
@@ -123,7 +123,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ walletId, entity
             const other = outgoing ? t.receiverWallet : t.senderWallet;
             const cur = t.currency || currency;
             return (
-              <div key={t.id} className={`${cardBase} rounded-2xl p-3 flex items-center gap-3`}>
+              <div key={t.id} className="px-4 py-2.5 flex items-center gap-3">
                 <span
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                     outgoing
@@ -138,8 +138,8 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ walletId, entity
                     {outgoing ? 'To ' : 'From '}
                     {partyName(other)}
                   </p>
-                  <p className="text-[11px] text-gray-400 truncate capitalize">
-                    {t.type} · {new Date(t.createdAt).toLocaleDateString()}
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                    {outgoing ? 'Sent' : 'Received'} · {new Date(t.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                     {t.status !== 'completed' ? ` · ${t.status}` : ''}
                   </p>
                 </div>

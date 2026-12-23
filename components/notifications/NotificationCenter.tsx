@@ -30,7 +30,6 @@ import {
 } from "@/states/sharedWalletSlice"
 import type { Notification } from "@/types/notification.types"
 import { formatDistanceToNow } from "date-fns"
-import GroupProfileModal from "@/components/chat/group-profile-modal"
 
 interface NotificationCenterProps {
     isOpen: boolean
@@ -62,7 +61,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
     const [respondToGroupInvitation, { isLoading: isRespondingToInvitation }] = useRespondToGroupInvitationMutation()
     const [respondToSharedWalletInvitation, { isLoading: isRespondingToSharedWalletInvitation }] = useRespondToSharedWalletInvitationMutation()
     const [selectedTab, setSelectedTab] = useState<'all' | 'invitations' | 'requests' | 'contacts' | 'groups' | 'messages'>('all')
-    const [groupProfilePreviewId, setGroupProfilePreviewId] = useState<string | null>(null)
     const [processingRequestId, setProcessingRequestId] = useState<string | null>(null)
     const [rejectionReason, setRejectionReason] = useState<string>("")
     const [showRejectionInput, setShowRejectionInput] = useState<string | null>(null)
@@ -474,14 +472,12 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
             onClose()
         } 
         // Handle navigation for group notifications - GROUP_INVITATION is excluded here
-        // since it has its own inline Accept/Decline buttons below. /groups/{groupId} has
-        // no page of its own (would 404), so this opens the same group profile modal the
-        // chat header and conversation list avatar use instead of routing to a dead page.
+        // since it has its own inline Accept/Decline buttons below; this only covers other GROUP_* types.
         else if (notification.data?.groupId && (
             notification.type.startsWith('GROUP_') ||
             notification.type.startsWith('group_')
         ) && notification.type !== 'GROUP_INVITATION' && notification.type !== 'group_invitation') {
-            setGroupProfilePreviewId(notification.data.groupId)
+            router.push(`/groups/${notification.data.groupId}`)
             onClose()
         }
         // Handle navigation for shared wallet notifications - SHARED_WALLET_INVITATION is
@@ -544,7 +540,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
     const pendingContactRequestsList = pendingContactRequests?.invitations || []
 
     return (
-        <>
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="w-[calc(100vw-2rem)] max-w-2xl h-[85vh] sm:h-auto sm:max-h-[85vh] flex flex-col bg-white dark:bg-darkBg-card border-gray-200 dark:border-darkBorder-light p-0 gap-0">
                 <DialogHeader className="px-4 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 border-b border-gray-200 dark:border-darkBorder-light">
@@ -887,7 +882,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
                                             </p>
                                             <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
                                                 <Badge variant={getNotificationVariant(notification.type)} className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap hidden sm:inline-flex">
-                                                    {notification.type.replace('_', ' ')}
+                                                    {notification.type.charAt(0) + notification.type.slice(1).replace(/_/g, ' ').toLowerCase()}
                                                 </Badge>
                                                 {!notification.isRead && (
                                                     <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-blue-500 rounded-full"></div>
@@ -1031,14 +1026,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({ isOpen, onClose
                 </div>
             </DialogContent>
         </Dialog>
-
-        <GroupProfileModal
-            isOpen={Boolean(groupProfilePreviewId)}
-            onClose={() => setGroupProfilePreviewId(null)}
-            groupId={groupProfilePreviewId}
-            token={token || ''}
-        />
-        </>
     )
 }
 

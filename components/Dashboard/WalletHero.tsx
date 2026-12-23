@@ -55,7 +55,8 @@ export const WalletHero: React.FC<WalletHeroProps> = ({ userId, isMobile = false
         const fetchUser = async () => {
             try {
                 const authToken = getToken();
-                const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+                if (!authToken) return; // runs again once the token has loaded
+                const headers = { Authorization: `Bearer ${authToken}` };
                 const res = await axios.get(`${baseUrl}/users/${userId}`, { headers });
                 if (cancelled) return;
                 setUserName(res.data?.firstName || res.data?.name || "");

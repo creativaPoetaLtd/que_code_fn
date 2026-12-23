@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Lock, Plus, ArrowUpCircle, X } from 'lucide-react';
+import { Plus, ArrowUpCircle, X } from 'lucide-react';
 import { useAccent } from '@/hooks/use-accent';
 import type { WalletRestriction } from '@/types/dashboard';
 import {
@@ -155,8 +155,8 @@ export const BudgetsPanel: React.FC<BudgetsPanelProps> = ({
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <Lock className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Restricted categories</h2>
+
+        <h2 className="text-[15px] font-semibold text-gray-900 dark:text-white">Money set aside</h2>
         {restrictions.length > 0 && (
           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${accent.lightIconBg} ${accent.lightIconColor}`}>
             {restrictions.length}
@@ -167,20 +167,23 @@ export const BudgetsPanel: React.FC<BudgetsPanelProps> = ({
             onClick={openAdd}
             className={`ml-auto inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full text-white transition-colors ${accent.solidDark}`}
           >
-            <Plus className="w-3.5 h-3.5" /> Reserve
+            <Plus className="w-3.5 h-3.5" /> Set aside
           </button>
         )}
       </div>
+      <p className="-mt-1.5 mb-3 text-[13px] leading-relaxed text-gray-500 dark:text-gray-400">
+        Keep part of your balance for one purpose. Set-aside money can only be spent in its category, so it’s there when you need it.
+      </p>
 
       {restrictions.length === 0 ? (
         <div className={`text-sm text-gray-500 dark:text-gray-400 rounded-2xl p-4 border border-dashed border-gray-200 dark:border-white/[0.06] ${accent.darkBgCard}`}>
-          <p>No spending restrictions — all funds are available for any category.</p>
+          <p>Nothing is set aside, so all your money is free to spend on anything.</p>
           {canAdd && (
             <button
               onClick={openAdd}
               className={`mt-3 inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-xl text-white ${accent.solidDark}`}
             >
-              <Plus className="w-4 h-4" /> Reserve funds
+              <Plus className="w-4 h-4" /> Set money aside
             </button>
           )}
         </div>

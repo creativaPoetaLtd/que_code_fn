@@ -24,7 +24,8 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({ userId }) => {
         const fetchUser = async () => {
             try {
                 const authToken = getToken();
-                const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+                if (!authToken) return; // runs again once the token has loaded
+                const headers = { Authorization: `Bearer ${authToken}` };
                 const res = await axios.get(`${baseUrl}/users/${userId}`, { headers });
                 const data = res.data;
                 setUserName(data.firstName || data.name || "User");
@@ -88,7 +89,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({ userId }) => {
                         {getGreeting()}, <span className="text-brand-green dark:text-brand-gold">{userName}</span>
                     </h1>
                     <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                        Welcome back! Here's a quick overview of your QiewCode wallet.
+                        Welcome back! Here&apos;s a quick overview of your QiewCode wallet.
                     </p>
 
                     <div className="space-y-1">

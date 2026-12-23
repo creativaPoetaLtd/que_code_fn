@@ -17,7 +17,7 @@ const SuccessPage = () => {
 
     useEffect(() => {
         const storedResult = sessionStorage.getItem('transferResult');
-        const storedRecipient = sessionStorage.getItem('selectedRecipient');
+        const storedRecipient = sessionStorage.getItem('transferRecipient') || sessionStorage.getItem('selectedRecipient');
 
         if (storedResult) {
             try {
@@ -88,7 +88,7 @@ const SuccessPage = () => {
                                 <div className="flex items-center justify-between pb-6 border-b border-gray-100 dark:border-darkBorder-light">
                                     <div className="flex items-center gap-4">
                                         <Avatar className="w-12 h-12">
-                                            <AvatarImage src={recipient?.avatar || "/Images/Profile.png"} />
+                                            <AvatarImage src={recipient?.avatar || undefined} />
                                             <AvatarFallback className="bg-gray-100 text-brand-green font-bold text-lg">
                                                 {recipient?.name?.[0] || 'R'}
                                             </AvatarFallback>

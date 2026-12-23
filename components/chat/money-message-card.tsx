@@ -5,14 +5,15 @@ import React from "react";
 import {
     Download, CheckCircle, ArrowRight, Heart, TrendingUp,
     Lock, Pencil, X, CircleDollarSign, Clock, Ban, CalendarClock,
-    ArrowDownToLine, ArrowUpFromLine
+    ArrowDownToLine, ArrowUpFromLine, BellRing
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDownloadTransactionReceiptMutation } from "@/states/chatSlice";
 import { declinePaymentRequest, acceptPaymentRequest } from "@/helpers/api";
-import { getCurrentUserId } from "@/utils/tokenUtils";
+import { getCurrentUserId, getStoredAccessToken, parseTokenPayload } from "@/utils/tokenUtils";
 import { toast } from "@/hooks/use-toast";
+import { expiryHint, isOverdue } from "@/components/requests/requestHelpers";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -45,6 +46,9 @@ interface MoneyRequestData {
     senderName?: string;
     recipientName?: string;
     timestamp: string;
+    /** A reminder card: the same ask, posted again with the asker's own message. */
+    reminder?: boolean;
+    reminderMessage?: string;
 }
 
 interface ScheduledTransferData {
@@ -86,11 +90,35 @@ function fmtTime(ts: string) {
 
 // ─── Money Request Card ────────────────────────────────────────────────────────
 
+/**
+ * Who is looking at the card. getCurrentUserId() returns null while the access token is
+ * expired but not yet refreshed, which hid the Send money / Not now buttons from the very
+ * person being asked. The id inside the token never changes, so fall back to reading it from
+ * the stored token; the server still checks every action itself.
+ */
+const viewerIdForCard = (): string | null => {
+    const fromValidToken = getCurrentUserId();
+    if (fromValidToken) return fromValidToken;
+    const stored = getStoredAccessToken();
+    if (!stored) return null;
+    const payload = parseTokenPayload(stored);
+    const id = payload?.userId || payload?.id || payload?.sub;
+    return id && id !== 'undefined' ? String(id) : null;
+};
+
 function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe: boolean; chatId?: string }) {
-    const currentUserId = getCurrentUserId();
+    const currentUserId = viewerIdForCard();
+
+    // A card still saying "pending" after the request's 30 days reads as expired, so it never
+    // offers a Pay button the server will refuse. `timestamp` is when the request was sent.
+    const shownStatus = React.useCallback(
+        (s: MoneyRequestData['status']) =>
+            data.timestamp && isOverdue({ status: s, createdAt: data.timestamp }) ? 'expired' : s,
+        [data.timestamp],
+    );
 
     // Local state
-    const [status, setStatus] = React.useState(data.status);
+    const [status, setStatus] = React.useState(() => shownStatus(data.status));
     const [step, setStep] = React.useState<'idle' | 'amount' | 'pin'>('idle');
     const [customAmount, setCustomAmount] = React.useState(String(data.amount));
     const [pin, setPin] = React.useState('');
@@ -98,7 +126,15 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
     const [isAccepting, setIsAccepting] = React.useState(false);
 
     // Sync status from parent when content prop changes (socket update)
-    React.useEffect(() => { setStatus(data.status); }, [data.status]);
+    React.useEffect(() => { setStatus(shownStatus(data.status)); }, [data.status, shownStatus]);
+
+    /** The server refused because the request ran out: show that instead of staying "pending". */
+    const markExpiredIfSo = (message?: string) => {
+        if (message && /expired/i.test(message)) {
+            setStatus('expired');
+            setStep('idle');
+        }
+    };
 
     const isRecipient = Boolean(data.recipientId && currentUserId && data.recipientId === currentUserId);
     const canAct = isRecipient && status === 'pending';
@@ -111,17 +147,17 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
     const statusPill = () => {
         if (isPaid) return (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400">
-                <CheckCircle className="w-2.5 h-2.5" /> Paid
+                <CheckCircle className="w-2.5 h-2.5" /> Sent
             </span>
         );
         if (isCancelled) return (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                <Ban className="w-2.5 h-2.5" /> {status === 'expired' ? 'Expired' : status === 'declined' ? 'Declined' : 'Cancelled'}
+                <Ban className="w-2.5 h-2.5" /> {status === 'expired' ? 'Closed' : status === 'declined' ? 'Not now' : 'Withdrawn'}
             </span>
         );
         return (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
-                <Clock className="w-2.5 h-2.5" /> Pending
+                <Clock className="w-2.5 h-2.5" /> Waiting
             </span>
         );
     };
@@ -160,10 +196,11 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
             if (payload?.success) {
                 setStatus('paid');
                 setStep('idle');
-                toast({ title: 'Payment sent', description: `You paid ${fmt(payAmount ?? data.amount, data.currency)} successfully.` });
+                toast({ title: 'Money sent', description: `You sent ${fmt(payAmount ?? data.amount, data.currency)}.` });
             } else {
                 toast({ title: 'Payment failed', description: payload?.message || 'Could not process payment.', variant: 'destructive' });
                 setPin('');
+                markExpiredIfSo(payload?.message);
             }
         } catch (err: any) {
             if (!notifyTierError(err)) {
@@ -174,6 +211,7 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
                 });
             }
             setPin('');
+            markExpiredIfSo(err?.response?.data?.message);
         } finally {
             setIsAccepting(false);
         }
@@ -187,12 +225,12 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
             if (payload?.success) {
                 setStatus('declined');
                 setStep('idle');
-                toast({ title: 'Request declined' });
+                toast({ title: 'You said not now' });
             } else {
-                toast({ title: 'Could not decline', description: payload?.message, variant: 'destructive' });
+                toast({ title: 'That didn’t work', description: payload?.message, variant: 'destructive' });
             }
         } catch (err: any) {
-            toast({ title: 'Could not decline', description: err?.response?.data?.message, variant: 'destructive' });
+            toast({ title: 'That didn’t work', description: err?.response?.data?.message, variant: 'destructive' });
         } finally {
             setIsDeclining(false);
         }
@@ -230,11 +268,19 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
                 <div className="flex items-center gap-1.5">
                     <CircleDollarSign className={`w-3.5 h-3.5 ${isPaid ? 'text-green-600' : isCancelled ? 'text-gray-400' : 'text-brand-green dark:text-brand-gold'}`} />
                     <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                        Money Request
+                        {data.reminder ? 'Reminder' : 'Asked for money'}
                     </span>
                 </div>
                 {statusPill()}
             </div>
+
+            {/* A reminder carries the asker's own words above the same actions. */}
+            {data.reminder && data.reminderMessage && (
+                <div className="mx-3 mt-1 flex gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] text-gray-800 dark:bg-amber-500/10 dark:text-gray-200">
+                    <BellRing className="mt-0.5 h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                    <p className="whitespace-pre-line break-words">{data.reminderMessage}</p>
+                </div>
+            )}
 
             {/* Amount */}
             <div className="px-3 py-2 text-center">
@@ -243,7 +289,13 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
                 </p>
                 {data.allowEditAmount && isPending && (
                     <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                        <Pencil className="w-2.5 h-2.5" /> Amount negotiable
+                        <Pencil className="w-2.5 h-2.5" /> Any amount helps
+                    </span>
+                )}
+                {/* Same last-week countdown as the Requests page. */}
+                {isPending && data.timestamp && expiryHint({ status: 'pending', createdAt: data.timestamp }) && (
+                    <span className="mt-0.5 block text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                        {expiryHint({ status: 'pending', createdAt: data.timestamp })}
                     </span>
                 )}
             </div>
@@ -286,7 +338,7 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
                                 className="flex-1 h-8 text-xs"
                             >
                                 {isDeclining ? <span className="animate-pulse">…</span> : <>
-                                    <X className="w-3 h-3 mr-1" /> Decline
+                                    <X className="w-3 h-3 mr-1" /> Not now
                                 </>}
                             </Button>
                             <Button
@@ -295,7 +347,7 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
                                 disabled={isDeclining}
                                 className="flex-1 h-8 text-xs bg-brand-green hover:bg-brand-green/90 dark:bg-brand-gold dark:hover:bg-brand-gold/90 text-white"
                             >
-                                Pay Request
+                                Send money
                             </Button>
                         </div>
                     )}
@@ -303,7 +355,7 @@ function MoneyRequestCard({ data, isMe, chatId }: { data: MoneyRequestData; isMe
                     {/* Amount edit step (allowEditAmount only) */}
                     {step === 'amount' && (
                         <div className="space-y-2">
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">Enter amount to pay</p>
+                            <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">How much would you like to send?</p>
                             <div className="relative">
                                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400">RWF</span>
                                 <Input

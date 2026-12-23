@@ -21,6 +21,14 @@ interface WithdrawFromSharedWalletModalProps {
     balance: number
     currency: string
     withdrawalPolicy: 'free' | 'approval'
+    /** Active members including you; used to say how many approvals a request needs. */
+    memberCount?: number
+}
+
+const approvalsNeeded = (memberCount?: number) => {
+    if (!memberCount) return null
+    const others = Math.max(memberCount - 1, 0)
+    return others === 0 ? 0 : Math.floor(others / 2) + 1
 }
 
 export default function WithdrawFromSharedWalletModal({
@@ -31,7 +39,10 @@ export default function WithdrawFromSharedWalletModal({
     balance,
     currency,
     withdrawalPolicy,
+    memberCount,
 }: WithdrawFromSharedWalletModalProps) {
+    const needed = approvalsNeeded(memberCount)
+    const fmt = (n: number) => `${n.toLocaleString()} ${currency}`
     const [step, setStep] = useState<1 | 2>(1)
     const [amount, setAmount] = useState<string>("")
     const [note, setNote] = useState<string>("")
@@ -55,7 +66,9 @@ export default function WithdrawFromSharedWalletModal({
     }, [isOpen])
 
     const parsedAmount = parseFloat(amount)
-    const canProceedToPin = !isNaN(parsedAmount) && parsedAmount > 0 && parsedAmount <= balance
+    const overBalance = !isNaN(parsedAmount) && parsedAmount > balance
+    const noApprovers = withdrawalPolicy === "approval" && needed === 0
+    const canProceedToPin = !isNaN(parsedAmount) && parsedAmount > 0 && parsedAmount <= balance && !noApprovers
 
     const handleSubmit = async () => {
         if (pin.length !== 4) {
@@ -67,10 +80,16 @@ export default function WithdrawFromSharedWalletModal({
         try {
             if (withdrawalPolicy === "free") {
                 await withdrawFree({ sharedWalletId, amount: parsedAmount, pin, note: note || undefined }).unwrap()
-                toast({ title: "Withdrawal complete", description: `RWF ${parsedAmount.toLocaleString()} moved to your wallet.` })
+                toast({ title: "Withdrawal complete", description: `${fmt(parsedAmount)} moved to your wallet.` })
             } else {
-                await proposeWithdrawal({ sharedWalletId, amount: parsedAmount, pin, note: note || undefined }).unwrap()
-                toast({ title: "Withdrawal requested", description: "Waiting for another member to approve." })
+                const res: any = await proposeWithdrawal({ sharedWalletId, amount: parsedAmount, pin, note: note || undefined }).unwrap()
+                const n = res?.data?.requiredApprovals ?? needed
+                toast({
+                    title: "Request sent",
+                    description: n
+                        ? `${fmt(parsedAmount)} moves to your wallet once ${n} ${n === 1 ? "member approves" : "members approve"}.`
+                        : "Waiting for the other members to approve.",
+                })
             }
             onClose()
         } catch (error: any) {
@@ -101,18 +120,22 @@ export default function WithdrawFromSharedWalletModal({
             <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
                 <DialogContent className="sm:max-w-md max-h-[80vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Withdraw from {walletName}</DialogTitle>
+                        <DialogTitle>{withdrawalPolicy === "free" ? "Withdraw from" : "Ask to withdraw from"} {walletName}</DialogTitle>
                         <DialogDescription className="text-gray-600 dark:text-gray-400 text-sm">
                             {withdrawalPolicy === "free"
                                 ? "Money moves to your personal wallet immediately."
-                                : "This will post a request in the chat — a majority of other members must approve before money moves."}
+                                : noApprovers
+                                ? "Withdrawals here need approval, and nobody else is in the wallet yet to approve. Invite a member first."
+                                : needed
+                                ? `The other members will be asked to approve. Money moves to your wallet once ${needed} ${needed === 1 ? "of them approves" : "of them approve"}.`
+                                : "The other members will be asked to approve. Money moves to your wallet once more than half of them approve."}
                         </DialogDescription>
                     </DialogHeader>
 
                     {step === 1 ? (
                         <div className="py-4 space-y-4">
                             <p className="text-xs text-gray-500 dark:text-gray-400">
-                                Available: {balance.toLocaleString()} {currency}
+                                Available in this wallet: <span className="font-semibold text-gray-700 dark:text-gray-200">{fmt(balance)}</span>
                             </p>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount</label>
@@ -125,7 +148,9 @@ export default function WithdrawFromSharedWalletModal({
                                     value={amount}
                                     onChange={(e) => setAmount(e.target.value)}
                                     autoFocus
+                                    aria-invalid={overBalance}
                                 />
+                                {overBalance && <p className="mt-1 text-xs text-red-600">That&apos;s more than the wallet holds.</p>}
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Note (optional)</label>
@@ -163,7 +188,7 @@ export default function WithdrawFromSharedWalletModal({
                                     className="bg-brand-green dark:bg-brand-gold text-white dark:text-darkBg-main hover:bg-brand-green/90 dark:hover:bg-brand-gold/90"
                                 >
                                     {submitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                                    {withdrawalPolicy === "free" ? "Withdraw" : "Request Withdrawal"}
+                                    {withdrawalPolicy === "free" ? "Withdraw" : "Send request"}
                                 </Button>
                             </>
                         )}

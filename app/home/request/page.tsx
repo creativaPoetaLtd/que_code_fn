@@ -1,33 +1,54 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
-import { Loader2, Search, Users, DollarSign, QrCode } from "lucide-react";
+import { Check, CheckCircle2, ChevronLeft, Loader2, QrCode, ReceiptText, Search, X } from "lucide-react";
 import Navigation from "@/components/Navigation";
 import { Header } from "@/components/Header";
 import { BackButton } from "@/components/shared/BackButton";
-import Input from "@/components/ui/Input-ant";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { UserAvatar } from "@/components/UserAvatar";
 import { useSidebar } from "@/context/SidebarContext";
 import { useAuthToken } from "@/hooks/use-auth-token";
 import { useGetContactsEnhancedQuery } from "@/states/contactSlice";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import baseUrl from "@/helpers/baseUrl";
 import RequestQRModal from "@/components/payments/RequestQRModal";
+import { createPaymentRequestBatch } from "@/helpers/api";
+import { REQUEST_TTL_DAYS } from "@/components/requests/requestHelpers";
 import { useAccent } from "@/hooks/use-accent";
 
-interface RecipientOption {
+interface Person {
   id: string;
   name: string;
   avatar: string;
 }
 
-function RequestMoneyPageInner() {
+type Step = "compose" | "review" | "sent";
+
+const QUICK_REASONS = ["School fees", "Transport", "Food", "Rent", "Medical", "Airtime"];
+
+const buttonBase =
+  "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green dark:focus-visible:ring-brand-gold";
+const primary = `${buttonBase} bg-[#0A7A16] text-white hover:bg-[#086512] dark:bg-brand-gold dark:text-[#00313A] dark:hover:bg-brand-goldHover`;
+const secondary = `${buttonBase} border border-gray-300 bg-white text-gray-900 hover:bg-gray-50 dark:border-darkBorder-medium dark:bg-darkBg-card dark:text-white dark:hover:bg-white/5`;
+const fieldLabel = "block text-[13px] font-semibold text-gray-700 dark:text-gray-300 mb-1.5";
+const inputClass =
+  "w-full h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-green dark:border-darkBorder-medium dark:bg-darkBg-main dark:text-white dark:focus:ring-brand-gold";
+
+const rwf = (n: number) => `RWF ${n.toLocaleString("en-US")}`;
+
+const closesOn = () =>
+  new Date(Date.now() + REQUEST_TTL_DAYS * 86_400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/**
+ * Ask someone who supports you for money: a child asking a parent, someone asking a sponsor.
+ * One person per ask. Cost-sharing between several people belongs to Split payments.
+ */
+function AskForMoneyPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isExpanded } = useSidebar();
@@ -35,341 +56,298 @@ function RequestMoneyPageInner() {
   const token = getToken();
   const accent = useAccent();
 
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [selectedRecipients, setSelectedRecipients] = useState<string[]>([]);
-  const [splitEqually, setSplitEqually] = useState(true);
-  const [allowEditAmount, setAllowEditAmount] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [qrRequestId, setQrRequestId] = useState<string | null>(null);
-  const [showQRModal, setShowQRModal] = useState(false);
-
-  const prefilledRecipient = useMemo(() => {
+  // "Request again" links pre-fill the person, amount, reason and amount setting.
+  const prefilled = useMemo<Person | null>(() => {
     const id = searchParams.get("recipientId");
     if (!id) return null;
-    return {
-      id,
-      name: searchParams.get("recipientName") || "Selected recipient",
-      avatar: searchParams.get("recipientAvatar") || "",
-    } as RecipientOption;
+    return { id, name: searchParams.get("recipientName") || "Selected person", avatar: searchParams.get("recipientAvatar") || "" };
   }, [searchParams]);
 
-  const { data: contactsData, isLoading: isLoadingContacts } = useGetContactsEnhancedQuery(
-    { token: token || "", status: "active" },
-    { skip: !token }
-  );
+  const [person, setPerson] = useState<Person | null>(prefilled);
+  const [reason, setReason] = useState(() => searchParams.get("note") || "");
+  const [amount, setAmount] = useState(() => (searchParams.get("amount") || "").replace(/\D/g, ""));
+  // A supporter usually decides how much they can give, so this starts on.
+  const [letThemChoose, setLetThemChoose] = useState(() => searchParams.get("allowEdit") !== "0");
+  const [search, setSearch] = useState("");
+  const [step, setStep] = useState<Step>("compose");
+  const [sending, setSending] = useState(false);
+  const [sentRequestId, setSentRequestId] = useState<string | null>(null);
+  const [showQR, setShowQR] = useState(false);
 
-  const recipients = useMemo(() => {
-    const fromContacts: RecipientOption[] =
+  const { data: contactsData, isLoading: loadingContacts } = useGetContactsEnhancedQuery(
+    { token: token || "", status: "active" },
+    { skip: !token },
+  );
+  const contacts = useMemo<Person[]>(
+    () =>
       contactsData?.contacts?.map((c) => ({
         id: c.otherUser.id,
         name: `${c.otherUser.firstName} ${c.otherUser.lastName}`.trim(),
         avatar: c.otherUser.profile?.profileImage || "",
-      })) || [];
-
-    if (!prefilledRecipient) return fromContacts;
-    if (fromContacts.some((r) => r.id === prefilledRecipient.id)) return fromContacts;
-    return [prefilledRecipient, ...fromContacts];
-  }, [contactsData, prefilledRecipient]);
-
-  useEffect(() => {
-    if (prefilledRecipient?.id) {
-      setSelectedRecipients((prev) => (prev.includes(prefilledRecipient.id) ? prev : [prefilledRecipient.id]));
-    }
-  }, [prefilledRecipient]);
-
-  const filteredRecipients = recipients.filter((r) =>
-    r.name.toLowerCase().includes(searchQuery.toLowerCase())
+      })) || [],
+    [contactsData],
   );
+  const matches = contacts.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()));
 
-  const amountPerPerson =
-    splitEqually && selectedRecipients.length > 0 && amount
-      ? (Number(amount) / selectedRecipients.length).toLocaleString()
-      : "0";
+  const amountValue = Number(amount) || 0;
+  const ready = !!person && amountValue > 0;
 
-  const toggleRecipient = (recipientId: string) => {
-    setSelectedRecipients((prev) =>
-      prev.includes(recipientId) ? prev.filter((id) => id !== recipientId) : [...prev, recipientId]
-    );
-  };
-
-  const handleSubmit = async () => {
-    if (!amount || selectedRecipients.length === 0) {
-      toast({
-        title: "Error",
-        description: "Please enter an amount and select at least one recipient",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsSubmitting(true);
+  const send = async () => {
+    if (!person || amountValue <= 0) return;
+    setSending(true);
     try {
-      const authToken = getToken();
-      const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-      const amountVal = parseFloat(amount);
-      const finalAmount = splitEqually && selectedRecipients.length > 1
-        ? amountVal / selectedRecipients.length
-        : amountVal;
-
-      const responses = await Promise.all(
-        selectedRecipients.map((recipientId) =>
-          axios.post(
-            `${baseUrl}/transactions/request`,
-            {
-              recipientId,
-              amount: finalAmount,
-              note,
-              allowEditAmount,
-              currency: "RWF",
-            },
-            { headers }
-          )
-        )
-      );
-
-      // Capture the first request ID so user can share its QR
-      const firstId = responses[0]?.data?.data?.id ?? responses[0]?.data?.id ?? null;
-      if (firstId && selectedRecipients.length === 1) {
-        setQrRequestId(firstId);
-      }
-
-      toast({
-        title: "Money requested",
-        description: `Successfully sent request to ${selectedRecipients.length} recipient(s).`,
+      const result = await createPaymentRequestBatch({
+        recipients: [{ recipientId: person.id, amount: amountValue }],
+        note: reason.trim(),
+        allowEditAmount: letThemChoose,
+        currency: "RWF",
       });
-
-      if (firstId && selectedRecipients.length === 1) {
-        // Stay on page so user can open QR modal
-      } else {
-        router.push("/home/requests");
-      }
-    } catch (error: any) {
-      toast({
-        title: "Request failed",
-        description: error.response?.data?.message || "There was an error sending the request.",
-        variant: "destructive",
-      });
+      setSentRequestId(result?.data?.requests?.[0]?.id ?? null);
+      setStep("sent");
+    } catch (error) {
+      const message = axios.isAxiosError(error) ? (error.response?.data as { message?: string } | undefined)?.message : undefined;
+      toast({ title: "Couldn’t send your ask", description: message || "Please try again.", variant: "destructive" });
     } finally {
-      setIsSubmitting(false);
+      setSending(false);
     }
   };
+
+  const startOver = () => {
+    setPerson(null);
+    setReason("");
+    setAmount("");
+    setLetThemChoose(true);
+    setSentRequestId(null);
+    setStep("compose");
+  };
+
+  const firstName = person?.name.split(" ")[0] || "them";
+
+  /** Who / how much / closes on: shared by the desktop panel and the mobile review step. */
+  const summary = person && (
+    <>
+      <div className="flex items-center gap-3">
+        <UserAvatar profileImage={person.avatar} firstName={person.name.split(" ")[0]} lastName={person.name.split(" ")[1] || ""} disableClick className="h-10 w-10 shrink-0" />
+        <div className="min-w-0">
+          <div className="text-xs text-gray-500 dark:text-gray-400">You’re asking</div>
+          <div className="truncate font-semibold text-gray-900 dark:text-white">{person.name}</div>
+        </div>
+      </div>
+      <div>
+        <div className="text-[28px] leading-tight font-bold text-gray-900 dark:text-white">{amountValue > 0 ? rwf(amountValue) : "RWF —"}</div>
+        {reason.trim() && <div className="text-sm text-gray-600 dark:text-gray-300">for “{reason.trim()}”</div>}
+      </div>
+      <ul className="space-y-1.5 text-[13px] text-gray-600 dark:text-gray-400">
+        <li>{letThemChoose ? `${firstName} can send a different amount` : `${firstName} sends exactly this amount`}</li>
+        <li>They’ll get a notification, and it appears in your chat with {firstName}</li>
+        <li>Closes on {closesOn()} if there’s no answer</li>
+      </ul>
+    </>
+  );
 
   return (
     <div className={`flex min-h-screen bg-gray-50 ${accent.darkBgPage}`}>
       <Navigation />
-      <main
-        className={cn(
-          "flex-1 transition-all duration-300 pb-24 lg:pb-8",
-          isExpanded ? "lg:ml-64" : "lg:ml-20"
-        )}
-      >
-        <div className="px-4 sm:px-6 lg:px-8 py-4">
+      <main className={cn("flex-1 min-w-0 transition-all duration-300 pb-28 lg:pb-8", isExpanded ? "lg:ml-64" : "lg:ml-20")}>
+        <div className="px-4 lg:px-6 pt-3 lg:pt-5">
           <Header />
         </div>
 
-        <div className="px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl mx-auto">
-            <BackButton className="mb-4" />
-            <Card className="p-4 sm:p-6 bg-white dark:bg-darkBg-card border-gray-100 dark:border-darkBorder-light">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="bg-brand-green/10 dark:bg-brand-gold/10 p-2 rounded-full">
-                  <DollarSign size={20} className="text-brand-green dark:text-brand-gold" />
-                </div>
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-white">Request Money</h1>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Create and send a payment request</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Amount</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 flex items-center pl-3">
-                      <span className="text-xs font-bold text-gray-500 dark:text-gray-400">RWF</span>
-                    </div>
-                    <Input
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      placeholder="0.00"
-                      className="pl-12 dark:bg-darkBg-interactive dark:border-darkBorder-light dark:text-white"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      disabled={isSubmitting}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <Users size={16} className="mr-2 text-brand-green dark:text-brand-gold" />
-                        <span>Select Recipients</span>
-                      </div>
-                      {selectedRecipients.length > 0 && (
-                        <span className="text-xs text-brand-green dark:text-brand-gold font-bold">
-                          {selectedRecipients.length} selected
-                        </span>
-                      )}
-                    </div>
-                  </label>
-
-                  <div className="relative mb-2">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <Input
-                      placeholder="Search contacts..."
-                      className="pl-9 h-9 text-sm dark:bg-darkBg-interactive dark:border-darkBorder-light"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      disabled={isSubmitting}
-                    />
-                  </div>
-
-                  <div className="space-y-1 max-h-64 overflow-y-auto border border-gray-100 dark:border-darkBorder-light rounded-xl p-2 bg-gray-50 dark:bg-darkBg-overlay">
-                    {isLoadingContacts ? (
-                      <div className="flex justify-center py-4">
-                        <Loader2 className="animate-spin text-brand-green" size={20} />
-                      </div>
-                    ) : filteredRecipients.length > 0 ? (
-                      filteredRecipients.map((recipient) => (
-                        <div key={recipient.id} className="flex items-center space-x-2 p-1 hover:bg-white dark:hover:bg-darkBg-interactive rounded-lg transition-colors">
-                          <Checkbox
-                            id={`recipient-${recipient.id}`}
-                            checked={selectedRecipients.includes(recipient.id)}
-                            onCheckedChange={() => toggleRecipient(recipient.id)}
-                            disabled={isSubmitting || prefilledRecipient?.id === recipient.id}
-                            className="dark:border-darkBorder-light data-[state=checked]:bg-brand-green dark:data-[state=checked]:bg-brand-gold"
-                          />
-                          <label htmlFor={`recipient-${recipient.id}`} className="flex items-center flex-1 cursor-pointer py-1">
-                            <Avatar className="mr-3 h-8 w-8 border border-gray-100 dark:border-darkBorder-light">
-                              <AvatarImage src={recipient.avatar} alt={recipient.name} />
-                              <AvatarFallback className="bg-brand-green/10 dark:bg-brand-gold/10 text-brand-green dark:text-brand-gold text-xs">
-                                {(recipient.name || "P").charAt(0).toUpperCase()}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{recipient.name}</span>
-                          </label>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-center py-4 text-xs text-gray-500">No contacts found</div>
+        <div className="px-4 lg:px-6 pt-3">
+          <div className="mx-auto max-w-4xl">
+            {step === "sent" && person ? (
+              /* ── Sent ─────────────────────────────────────────── */
+              <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-8 text-center">
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400">
+                  <CheckCircle2 className="h-8 w-8" />
+                </span>
+                <h1 className="text-[22px] font-bold text-gray-900 dark:text-white">Ask sent</h1>
+                <p className="text-[15px] text-gray-700 dark:text-gray-300">
+                  You asked <b>{person.name}</b> for <b>{rwf(amountValue)}</b>
+                  {reason.trim() && <> for “{reason.trim()}”</>}.
+                </p>
+                <p className="text-[13px] text-gray-500 dark:text-gray-400">
+                  We’ll let you know when {firstName} answers. Unanswered asks close on {closesOn()}.
+                </p>
+                <div className="mt-4 flex w-full flex-col gap-2">
+                  <Link href="/home/requests?tab=requested" className={cn(primary, "h-12")}>View your asks</Link>
+                  <div className="flex gap-2">
+                    {sentRequestId && (
+                      <button type="button" className={cn(secondary, "h-12 flex-1")} onClick={() => setShowQR(true)}>
+                        <QrCode className="h-4 w-4" /> Share QR
+                      </button>
                     )}
+                    <button type="button" className={cn(secondary, "h-12 flex-1")} onClick={startOver}>Ask someone else</button>
                   </div>
+                  <button type="button" className="h-11 text-sm font-medium text-[#0A7A16] hover:underline dark:text-brand-gold" onClick={() => router.push("/home")}>
+                    Done
+                  </button>
                 </div>
-
-                {selectedRecipients.length > 1 && (
-                  <div className="flex items-center p-2 bg-gray-50 dark:bg-darkBg-interactive rounded-lg">
-                    <Checkbox
-                      id="split-equally"
-                      checked={splitEqually}
-                      onCheckedChange={(checked) => setSplitEqually(checked as boolean)}
-                      disabled={isSubmitting}
-                    />
-                    <label htmlFor="split-equally" className="ml-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer select-none">
-                      Split equally: <span className="font-bold text-brand-green dark:text-brand-gold">RWF {amountPerPerson}</span> each
-                    </label>
-                  </div>
-                )}
-
-                <div className="flex items-center p-3 bg-blue-50 dark:bg-blue-500/10 rounded-xl border border-blue-100 dark:border-blue-500/20">
-                  <Checkbox
-                    id="allow-edit"
-                    checked={allowEditAmount}
-                    onCheckedChange={(checked) => setAllowEditAmount(checked as boolean)}
-                    disabled={isSubmitting}
-                    className="border-blue-300 dark:border-blue-700 data-[state=checked]:bg-blue-600"
-                  />
-                  <div className="ml-3">
-                    <label htmlFor="allow-edit" className="text-sm font-medium text-blue-900 dark:text-blue-100 cursor-pointer">
-                      Allow recipients to edit amount
-                    </label>
-                    <p className="text-[10px] text-blue-600 dark:text-blue-400">
-                      If unchecked, recipients must pay the exact amount you requested.
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Note (Optional)</label>
-                  <Input
-                    placeholder="What's this request for?"
-                    className="dark:bg-darkBg-interactive dark:border-darkBorder-light dark:text-white"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-                </div>
-
-                {qrRequestId ? (
-                  <div className="flex flex-col gap-2 pt-2">
-                    <div className="p-3 bg-green-50 dark:bg-green-500/10 rounded-xl border border-green-100 dark:border-green-500/20 text-center">
-                      <p className="text-sm font-medium text-green-800 dark:text-green-300">Request sent successfully!</p>
-                      <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">Share a QR code so the recipient can pay instantly</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => router.push("/home/requests")}
-                        className="flex-1 dark:border-darkBorder-light dark:text-gray-300 dark:hover:bg-darkBg-interactive"
-                      >
-                        View Requests
-                      </Button>
-                      <Button
-                        onClick={() => setShowQRModal(true)}
-                        className="flex-1 bg-brand-green dark:bg-brand-gold hover:bg-brand-green/90 dark:hover:bg-brand-gold/90 text-white dark:text-darkBg-main"
-                      >
-                        <QrCode size={16} className="mr-2" />
-                        Share QR Code
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end pt-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => router.back()}
-                      disabled={isSubmitting}
-                      className="dark:border-darkBorder-light dark:text-gray-300 dark:hover:bg-darkBg-interactive"
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      onClick={handleSubmit}
-                      disabled={!amount || selectedRecipients.length === 0 || isSubmitting}
-                      className="bg-brand-green dark:bg-brand-gold hover:bg-brand-green/90 dark:hover:bg-brand-gold/90 text-white dark:text-darkBg-main min-w-[140px]"
-                    >
-                      {isSubmitting ? (
-                        <span className="flex items-center gap-2">
-                          <Loader2 size={16} className="animate-spin" />
-                          Sending...
-                        </span>
-                      ) : (
-                        "Request Money"
-                      )}
-                    </Button>
-                  </div>
-                )}
               </div>
-            </Card>
+            ) : step === "review" && person ? (
+              /* ── Review (phones) ──────────────────────────────── */
+              <div className="mx-auto max-w-md space-y-4">
+                <div className="flex items-center gap-2">
+                  <button type="button" aria-label="Back to edit" onClick={() => setStep("compose")} className={cn(secondary, "h-10 w-10 rounded-lg")}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <h1 className="text-lg font-bold text-gray-900 dark:text-white">Check your ask</h1>
+                </div>
+                <Card className="space-y-4 border border-gray-200 bg-white p-4 dark:border-darkBorder-light dark:bg-darkBg-card">{summary}</Card>
+                <div className="fixed inset-x-0 bottom-0 z-40 space-y-2 border-t border-gray-200 bg-white p-4 dark:border-darkBorder-light dark:bg-darkBg-card lg:static lg:border-0 lg:bg-transparent lg:p-0">
+                  <button type="button" className={cn(primary, "h-12 w-full")} disabled={sending} onClick={send}>
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : `Send ask to ${firstName}`}
+                  </button>
+                  <button type="button" className="h-10 w-full text-sm font-medium text-gray-700 dark:text-gray-300" onClick={() => setStep("compose")}>Edit</button>
+                </div>
+              </div>
+            ) : (
+              /* ── Compose ──────────────────────────────────────── */
+              <>
+                <div className="mb-3 flex items-center gap-2">
+                  <BackButton label="" className="px-2" />
+                  <h1 className="text-xl lg:text-2xl font-bold text-gray-900 dark:text-white">Ask for money</h1>
+                </div>
+
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+                  <Card className="flex-1 min-w-0 space-y-5 border border-gray-200 bg-white p-4 sm:p-5 dark:border-darkBorder-light dark:bg-darkBg-card">
+                    {/* Who */}
+                    <div>
+                      <span className={fieldLabel}>Who are you asking?</span>
+                      {person ? (
+                        <div className="flex items-center gap-3 rounded-lg border border-gray-200 p-2.5 dark:border-darkBorder-light">
+                          <UserAvatar profileImage={person.avatar} firstName={person.name.split(" ")[0]} lastName={person.name.split(" ")[1] || ""} disableClick className="h-9 w-9 shrink-0" />
+                          <span className="flex-1 truncate text-sm font-medium text-gray-900 dark:text-white">{person.name}</span>
+                          <button type="button" onClick={() => setPerson(null)} aria-label={`Choose someone other than ${person.name}`} className="rounded-md p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/10">
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <label className="relative flex items-center">
+                            <span className="sr-only">Search your contacts</span>
+                            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-gray-500" />
+                            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your contacts" className={cn(inputClass, "pl-9")} />
+                          </label>
+                          <div className="mt-1.5 max-h-64 overflow-y-auto rounded-lg border border-gray-100 p-1 dark:border-darkBorder-light">
+                            {loadingContacts ? (
+                              <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-gray-400" /></div>
+                            ) : matches.length === 0 ? (
+                              <p className="py-4 text-center text-xs text-gray-500">{contacts.length === 0 ? "You have no contacts yet." : "No contacts match."}</p>
+                            ) : (
+                              matches.map((c) => (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  onClick={() => { setPerson(c); setSearch(""); }}
+                                  className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-gray-50 dark:hover:bg-white/5"
+                                >
+                                  <UserAvatar profileImage={c.avatar} firstName={c.name.split(" ")[0]} lastName={c.name.split(" ")[1] || ""} disableClick className="h-8 w-8 shrink-0" />
+                                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200">{c.name}</span>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* What for */}
+                    <div>
+                      <label htmlFor="ask-reason" className={fieldLabel}>What’s it for?</label>
+                      <input
+                        id="ask-reason"
+                        value={reason}
+                        maxLength={140}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="e.g. School trip on Friday"
+                        className={inputClass}
+                      />
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {QUICK_REASONS.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => setReason(r)}
+                            aria-pressed={reason === r}
+                            className={cn(
+                              "h-8 rounded-full border px-3 text-xs transition-colors",
+                              reason === r
+                                ? "border-brand-green bg-green-50 font-medium text-[#065F10] dark:border-brand-gold dark:bg-brand-gold/10 dark:text-brand-gold"
+                                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-darkBorder-medium dark:bg-darkBg-card dark:text-gray-300",
+                            )}
+                          >
+                            {reason === r && <Check className="mr-1 inline h-3 w-3" />}
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* How much */}
+                    <div>
+                      <label htmlFor="ask-amount" className={fieldLabel}>How much?</label>
+                      <div className="relative flex items-center">
+                        <span className="pointer-events-none absolute left-4 text-sm font-bold text-gray-500 dark:text-gray-400">RWF</span>
+                        <input
+                          id="ask-amount"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0"
+                          value={amount ? Number(amount).toLocaleString("en-US") : ""}
+                          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 12))}
+                          className={cn(inputClass, "h-14 pl-14 text-2xl font-bold")}
+                        />
+                      </div>
+                    </div>
+
+                    <label className="flex cursor-pointer items-start gap-3 border-t border-gray-100 pt-4 dark:border-darkBorder-light">
+                      <Switch checked={letThemChoose} onCheckedChange={setLetThemChoose} className="mt-0.5 data-[state=checked]:bg-[#0A7A16] dark:data-[state=checked]:bg-brand-gold" />
+                      <span>
+                        <span className="block text-sm font-medium text-gray-900 dark:text-white">Let them send a different amount</span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                          {letThemChoose ? "They can send more or less than you asked." : "They can only send exactly this amount."}
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2.5 text-[13px] dark:border-darkBorder-light dark:bg-white/[0.03]">
+                      <ReceiptText className="h-4 w-4 shrink-0 text-gray-500" />
+                      <span className="flex-1 text-gray-700 dark:text-gray-300">Sharing a cost with several people?</span>
+                      <Link href="/home/bills" className="font-semibold text-[#0A7A16] hover:underline dark:text-brand-gold">Use Split payments</Link>
+                    </div>
+                  </Card>
+
+                  {/* Desktop: live summary and send */}
+                  <Card className="hidden lg:flex w-[340px] shrink-0 flex-col gap-4 border border-gray-200 bg-white p-5 dark:border-darkBorder-light dark:bg-darkBg-card lg:sticky lg:top-4">
+                    {person ? summary : <p className="text-sm text-gray-500 dark:text-gray-400">Choose who you’re asking to see a summary here.</p>}
+                    <button type="button" className={cn(primary, "h-11")} disabled={!ready || sending} onClick={send}>
+                      {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : `Send ask${person ? ` to ${firstName}` : ""}`}
+                    </button>
+                  </Card>
+                </div>
+
+                {/* Phones: continue to the review step */}
+                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white p-4 dark:border-darkBorder-light dark:bg-darkBg-card lg:hidden">
+                  <button type="button" className={cn(primary, "h-12 w-full")} disabled={!ready} onClick={() => setStep("review")}>
+                    Review
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </main>
 
-      {qrRequestId && (
-        <RequestQRModal
-          isOpen={showQRModal}
-          onClose={() => setShowQRModal(false)}
-          requestId={qrRequestId}
-        />
-      )}
+      {sentRequestId && <RequestQRModal isOpen={showQR} onClose={() => setShowQR(false)} requestId={sentRequestId} />}
     </div>
   );
 }
 
-export default function RequestMoneyPage() {
-  return <Suspense><RequestMoneyPageInner /></Suspense>;
+export default function AskForMoneyPage() {
+  return (
+    <Suspense>
+      <AskForMoneyPageInner />
+    </Suspense>
+  );
 }

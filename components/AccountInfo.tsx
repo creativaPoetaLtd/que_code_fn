@@ -40,6 +40,8 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
                 setLoading(false);
                 return;
             }
+            // Runs again once the token has loaded; asking without it only gets a 401.
+            if (!getToken()) return;
             await fetchUserDataById(userId);
         };
 
@@ -48,8 +50,7 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
                 setLoading(true);
                 setError(null);
 
-                const authToken = getToken();
-                const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+                const headers = { Authorization: `Bearer ${getToken()}` };
                 // Try user endpoint first, then organization endpoint
                 const userUrl = `${baseUrl}/users/${id}`;
                 const organizationUrl = `${baseUrl}/organizations/${id}`;
@@ -115,7 +116,7 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
 
     const handleCopy = async () => {
         try {
-            const userLink = `https://yourdomain.com/welcome/${userId}`;
+            const userLink = `${window.location.origin}/welcome/${userId}`;
             await navigator.clipboard.writeText(userLink);
             setCopied(true);
             setTimeout(() => setCopied(false), 1000);
@@ -127,7 +128,7 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
     const handleShare = async () => {
         if (navigator.share) {
             try {
-                const userLink = `https://yourdomain.com/welcome/${userId}`;
+                const userLink = `${window.location.origin}/welcome/${userId}`;
                 await navigator.share({
                     title: 'My QR Code',
                     url: userLink,
@@ -185,7 +186,7 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
         );
     }
 
-    const userLink = `${process.env.NEXT_PUBLIC_FRONTEND_URL}/welcome/${userId}`;
+    const userLink = `${typeof window === 'undefined' ? '' : window.location.origin}/welcome/${userId}`;
 
 
     return (
@@ -194,7 +195,7 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
             {!isCompact && (
             <div className="px-4 py-3 border-b border-gray-100 dark:border-darkBorder-light flex justify-end">
     <button
-        onClick={() => window.location.href = `${process.env.NEXT_PUBLIC_FRONTEND_URL}/welcome/${userId}`}
+        onClick={() => window.location.href = `${window.location.origin}/welcome/${userId}`}
         className="flex items-center gap-2 px-4 py-2 rounded-full border-2 border-brand-green dark:border-brand-gold text-brand-green dark:text-brand-gold hover:bg-brand-green/5 dark:hover:bg-brand-gold/5 transition-colors text-sm font-medium"
     >
         <User size={18} />
@@ -208,7 +209,7 @@ const AccountInfo: React.FC<AccountInfoProps> = ({ userId, variant = 'full', emb
                     <h3 className="truncate text-sm font-semibold text-[#00313A] dark:text-white">Receive</h3>
                     <button
                         type="button"
-                        onClick={() => window.location.href = `${process.env.NEXT_PUBLIC_FRONTEND_URL}/welcome/${userId}`}
+                        onClick={() => window.location.href = `${window.location.origin}/welcome/${userId}`}
                         className="text-xs font-semibold text-brand-green transition-opacity hover:opacity-70 dark:text-brand-gold"
                     >
                         Profile

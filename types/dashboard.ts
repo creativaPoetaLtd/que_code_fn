@@ -359,6 +359,7 @@ export interface PaymentRequest {
   allowEditAmount: boolean;
   transactionId?: string | null;
   lastRemindedAt?: string | null;
+  thankedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   sender?: {

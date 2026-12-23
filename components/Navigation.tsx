@@ -25,7 +25,6 @@ import {
     Users,
     Network,
     Clock,
-    Store,
     MoreHorizontal,
     X,
     Sun,
@@ -109,8 +108,6 @@ export default function Navigation({ hideBottomNav = false }: NavigationProps) {
             setActiveItem('Actions');
         } else if (pathname.includes('/contacts')) {
             setActiveItem('Contacts');
-        } else if (pathname.includes('/merchants')) {
-            setActiveItem('Merchants');
         } else if (pathname.includes('/transactions')) {
             setActiveItem('History');
         } else if (pathname.includes('/wallet')) {
@@ -143,7 +140,6 @@ export default function Navigation({ hideBottomNav = false }: NavigationProps) {
         { id: "Groups", icon: <Network size={24} />, label: "Groups", path: "/groups" },
         { id: "Actions", icon: <FileText size={24} />, label: "Actions", path: userId ? `/action/${userId}` : '/action' },
         { id: "Contacts", icon: <Users size={24} />, label: "Contacts", path: '/contacts' },
-        { id: "Merchants", icon: <Store size={24} />, label: "Merchants", path: userId ? `/merchants/${userId}` : '/merchants' },
         { id: "History", icon: <Clock size={24} />, label: "History", path: "/transactions" },
         { id: "Wallet", icon: <Wallet size={24} />, label: "Wallet", path: userId ? `/wallet/${userId}` : '/wallet' },
         { id: "Requests", icon: <HandCoins size={24} />, label: "Requests", path: "/home/requests" },
@@ -157,7 +153,6 @@ export default function Navigation({ hideBottomNav = false }: NavigationProps) {
         { id: "Groups", icon: <Network size={24} />, label: "Groups", path: "/groups" },
         { id: "Actions", icon: <FileText size={24} />, label: "Actions", path: userId ? `/action/${userId}` : '/action' },
         { id: "Contacts", icon: <Users size={24} />, label: "Contacts", path: '/contacts' },
-        { id: "Merchants", icon: <Store size={24} />, label: "Merchants", path: userId ? `/merchants/${userId}` : '/merchants' },
         { id: "History", icon: <Clock size={24} />, label: "History", path: "/transactions" },
         { id: "Requests", icon: <HandCoins size={24} />, label: "Requests", path: "/home/requests" },
         { id: "Wallet", icon: <Wallet size={24} />, label: "Wallet", path: userId ? `/wallet/${userId}` : '/wallet' },
