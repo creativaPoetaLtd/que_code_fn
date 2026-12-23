@@ -89,7 +89,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({ userId }) => {
                         {getGreeting()}, <span className="text-brand-green dark:text-brand-gold">{userName}</span>
                     </h1>
                     <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                        Welcome back! Here's a quick overview of your QiewCode wallet.
+                        Welcome back! Here&apos;s a quick overview of your QiewCode wallet.
                     </p>
 
                     <div className="space-y-1">
